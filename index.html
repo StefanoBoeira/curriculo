@@ -108,6 +108,43 @@
             min-width: 0;
         }
 
+        /* Desktop: o próprio navegador exibe o PDF, com sua barra de ferramentas. */
+        body.desktop-view {
+            height: 100vh;
+            height: 100dvh;
+            overflow: hidden;
+        }
+
+        body.desktop-view main {
+            flex: 1 1 0;
+            min-height: 0;
+        }
+
+        body.desktop-view .pdf-container {
+            flex: 1 1 0;
+            min-height: 0;
+            padding: 0;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        #pdf-native {
+            flex: 1 1 0;
+            min-height: 0;
+            width: 100%;
+            display: flex;
+        }
+
+        #pdf-native iframe {
+            display: block;
+            width: 100%;
+            flex: 1 1 0;
+            min-width: 0;
+            height: 100%;
+            border: 0;
+        }
+
         /* PDF.js: cada página tem altura proporcional à sua largura. */
         .pdf-pages {
             display: grid;
@@ -213,13 +250,16 @@
     </header>
 
     <main>
-        <!-- Sem object/iframe: a rolagem passa a ser a da própria página. -->
+        <!-- Desktop: iframe nativo. Mobile: canvas responsivo com rolagem natural. -->
         <div class="pdf-container" id="pdf-container" aria-label="Visualização do currículo" aria-busy="false">
-            <div id="pdf-status" class="fallback-message" role="status">
-                <p id="pdf-status-text">Caso a visualização não esteja disponível, abra o PDF diretamente.</p>
-                <p><a href="Curriculo_StefanoBoeira_EngHidrico.pdf" target="_blank" rel="noopener noreferrer">Abrir PDF</a> ou <a href="Curriculo_StefanoBoeira_EngHidrico.pdf" download>baixar PDF</a>.</p>
+            <div id="pdf-native" hidden></div>
+            <div id="pdf-mobile">
+                <div id="pdf-status" class="fallback-message" role="status">
+                    <p id="pdf-status-text">Caso a visualização não esteja disponível, abra o PDF diretamente.</p>
+                    <p><a href="Curriculo_StefanoBoeira_EngHidrico.pdf" target="_blank" rel="noopener noreferrer">Abrir PDF</a> ou <a href="Curriculo_StefanoBoeira_EngHidrico.pdf" download>baixar PDF</a>.</p>
+                </div>
+                <div id="pdf-pages" class="pdf-pages"></div>
             </div>
-            <div id="pdf-pages" class="pdf-pages"></div>
         </div>
     </main>
 
@@ -235,6 +275,41 @@
         const pages = document.getElementById("pdf-pages");
         const status = document.getElementById("pdf-status");
         const statusText = document.getElementById("pdf-status-text");
+        const native = document.getElementById("pdf-native");
+        const mobile = document.getElementById("pdf-mobile");
+
+        // Largura reduzida ou dispositivo de toque como entrada principal.
+        // A identificação adicional mantém celulares/tablets no modo mobile
+        // mesmo quando girados ou com um mouse conectado.
+        const mobileMedia = window.matchMedia("(max-width: 767px), (pointer: coarse)");
+        const mobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+            || navigator.userAgentData?.mobile === true
+            || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        let mobileRenderStarted = false;
+
+        function updateViewer() {
+            const useMobile = mobileDevice || mobileMedia.matches
+                || navigator.pdfViewerEnabled === false;
+
+            document.body.classList.toggle("desktop-view", !useMobile);
+            native.hidden = useMobile;
+            mobile.hidden = !useMobile;
+
+            if (useMobile) {
+                // Não carregar o leitor nativo em celulares.
+                native.replaceChildren();
+                if (!mobileRenderStarted) {
+                    mobileRenderStarted = true;
+                    renderCurriculo();
+                }
+            } else if (!native.firstElementChild) {
+                // Só criar o iframe quando o modo desktop estiver ativo.
+                const frame = document.createElement("iframe");
+                frame.title = "Currículo em PDF — visualizador do navegador";
+                frame.src = PDF_URL + "#view=FitH";
+                native.appendChild(frame);
+            }
+        }
 
         async function renderCurriculo() {
             container.setAttribute("aria-busy", "true");
@@ -291,7 +366,12 @@
             }
         }
 
-        renderCurriculo();
+        updateViewer();
+        if (mobileMedia.addEventListener) {
+            mobileMedia.addEventListener("change", updateViewer);
+        } else {
+            mobileMedia.addListener(updateViewer);
+        }
     </script>
 
 </body>
